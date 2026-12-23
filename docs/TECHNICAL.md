@@ -80,6 +80,42 @@ included here. No code of the camera is replaced: only three pointers in method 
 - **Known issue:** the measurement of the CPU clock gives 0 on the camera, so the time budget is not used and
   the app analyses 3 of the 8 slices per image.
 
+## RAW14 app (`apps/raw14`)
+
+The firmware has complete 14-bit code for stills, but on the D3300 nothing asks for it. Two processors take part: the main one
+and the *body processor* (shutter, mirror, buttons), which talk through messages and a few direct lines.
+
+**Asking for 14 bits**
+
+- Before each photo the body processor sends a message; bit 15 of its last word ends up at +0x24 of the photo's settings
+  (0 = 12, 1 = 14). Memory, transfer and encoder follow that field. The app replaces one pointer, in the object that receives
+  the message (`0x10491D88` +0x64), to set it.
+- Setting `0xDD` (RAM `0x103DF7E0`) is the NEF bit depth; the app changes it with the camera's own function `0x901661C7`.
+- The sensor driver (`0x1011EB0C`) always sets +0x0B to 12 bits; +0x0C is what the photo asked for. The app corrects +0x0B from a
+  hook in `tk_get_otm`, which the driver's step log calls at every step.
+- The buffer for 14 bits has 4016 rows, but the camera later clears 2 more rows after row 4016. The app raises that size
+  (`0x103F4D6C`) to 4020 rows, as with 12 bits.
+
+**"Press shutter release button again" (code A5)** (camera)
+
+- The body processor waits 198 ms from the start of the reading for the line port 0x12, pin 4 ("photo read"). The driver raises it
+  when a fixed timer ends: about 165 ms with 12 bits and 212 ms with 14. The photo is fine, but the error is shown.
+- The app raises the line at 182 ms. The step log of the driver is at `0x10319120`: 2 letters and 16-bit milliseconds per step.
+  `VD` = reading starts, `DF` = data received, `CD` = finished, `D0` = sensor off.
+- `DF` does not tell whether the line is up: up to ISO 3200 it comes at 212 ms, from ISO 6400 at 152 ms.
+
+**Photos in quick succession** (camera)
+
+- A photo started while the sensor was being switched off (0.32 s after the previous one) came out broken.
+- Setting `0x517` (RAM `0x103DFE5C`) is the camera's list of reasons not to shoot, the one it uses when the memory is full: low half =
+  reasons, high half = mask. If any applies, port 0x14, pin 2 goes to 0. The app adds reason `0x4000` from `VD` to `D0`.
+- In two bursts, the 9 photos that followed another one all started 4–10 ms after the reason was removed.
+
+**Lossless compression** (camera)
+
+- Setting `0x633` (RAM `0x103E0284`): 0 = none, 1 = lossless, 2 = lossy. `0xDE` is the same for counting the photos that fit.
+- The files have compression tag 3 (lossless) and header `46 30`. Uncompressed 14 bits has no valid tag in this firmware.
+
 ## Tests
 
 See [../tests/README.md](../tests/README.md).

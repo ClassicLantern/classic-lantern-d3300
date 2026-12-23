@@ -2,4 +2,5 @@
 card/** -text
 docs/camera-tests/** -text
 apps/peaking/PEAKING.TXT -text
+apps/raw14/RAW14.TXT -text
 tests/data/** -text

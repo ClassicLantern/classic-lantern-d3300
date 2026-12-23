@@ -6,6 +6,7 @@ development logs were changed.
 | Folder | What it is |
 |---|---|
 | [release-1.0](release-1.0) | the firmware patch and the binaries of this repository, loaded with the i button |
+| [raw14](raw14) | the 14-bit RAW app |
 | [development](development) | test apps used before the patch was flashed; their messages are in Spanish |
 
 ## release-1.0

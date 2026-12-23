@@ -1,0 +1,6 @@
+Classic Lantern D3300, RAW14 1.0 beta 4: active, RAW photos have 14 bits until power-off
+checks 000000FF (all as expected)
+quality 3 (includes RAW), NEF bits 1, compression 1 1 0 (lossless)
+14-bit photos asked 11, photo-read line raised 11 (last at 183 ms), not raised 0, camera errors seen 0
+shooting held 11 times (line 1, free 1), expired 0, photos started too soon 0, reasons now FFFF0004
+sensor driver flags 00000001

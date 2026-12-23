@@ -43,6 +43,8 @@ CL_APP("HELLO", start, menu);           /* must come before any function */
   can only run together if they do not overlap; the launcher refuses the second one.
 - Focus peaking uses `0x124E0000`–`0x124F445F`. `mkapp.py` places apps at `0x124F8000` by default (28 KB
   free); choose another address with `--base`.
+- RAW14 uses that default address (`0x124F8000`–`0x124FD4FF`), so an app built without `--base` cannot be loaded together
+  with it.
 - The memory is not freed until the camera is turned off. Global variables start at zero.
 - Build without floating point: `mkapp.py` uses `-mgeneral-regs-only`.
 

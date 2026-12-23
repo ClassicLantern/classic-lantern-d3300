@@ -10,6 +10,7 @@ export D3300_FW=/path/to/D3300_0102.bin
 export XORTABS=/folder/with/xortabs.py        # see loader/make_patch.py
 python3 tests/test_loader.py                  # patch, i button, menu, launcher
 python3 tests/test_peaking.py                 # focus peaking on the real display code
+python3 tests/test_raw14.py                   # 14-bit RAW on the real code that prepares a photo
 python3 tests/test_updater.py                 # the camera's own checks of the update file
 ```
 

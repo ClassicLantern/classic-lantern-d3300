@@ -38,9 +38,10 @@ of one camera on another.
 |---|---|
 | [Launcher](apps/launcher/launcher.c) | Loads the apps in the `APPS` folder. Installed by default. |
 | [Focus peaking](apps/peaking/README.md) | Marks in-focus edges in Live View, in the color you choose, with automatic low-light noise filtering. |
+| [RAW14](apps/raw14/README.md) | **Experimental.** 14-bit RAW, with optional lossless compression. It helps in the deep shadows at low ISO. On the card, but not loaded by default. |
 | [Hello](apps/hello/hello.c) | Minimal example for developers: writes a text file. Not installed by default. |
 
-Ready-to-copy binaries of the launcher and focus peaking are in the [card](card) folder.
+Ready-to-copy binaries of the launcher, focus peaking and RAW14 are in the [card](card) folder.
 Writing your own app: see [docs/APPS.md](docs/APPS.md).
 
 ## Tested on a real camera
@@ -52,6 +53,8 @@ files written by the camera are in [docs/camera-tests](docs/camera-tests).
 - **Launcher:** starts focus peaking from the card.
 - **Focus peaking:** the marks show in Live View and follow the focused area. They are not
   recorded in the video. This was checked with the test builds that led to this version.
+- **RAW14 (experimental):** 14-bit photos, single and in short bursts, at low and high ISO. Its own page says exactly
+  [what was tested and what was not](apps/raw14/README.md#tested-and-not-tested).
 - **Not checked yet on the camera:** the long press right after power-on without entering Live View
   (with a test build it worked in the information screen), the time it takes per image, HDMI output, behaviour after
   the camera goes to standby, the `hello` example and cards formatted as exFAT. These work in the
@@ -120,6 +123,7 @@ D3300MOD/D3300APP.BIN      the launcher (Classic Lantern runs this file; do not 
 APPS/APPS.TXT              the apps to load: one folder name per line
 APPS/PEAKING/PEAKING.BIN   focus peaking: each app in its own folder,
 APPS/PEAKING/PEAKING.TXT   with the program named like the folder, plus its own files
+APPS/RAW14/                14-bit RAW, experimental: not loaded unless you enable it in APPS.TXT
 LOGS/                      the apps write their logs here
 ```
 

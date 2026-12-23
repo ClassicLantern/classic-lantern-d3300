@@ -1,2 +1,6 @@
 # Folders to load, one per line. # = comment
 PEAKING
+
+# Experimental: 14-bit RAW. Read apps/raw14/README.md first.
+# To load it, delete the # of the next line
+#RAW14
