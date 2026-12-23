@@ -13,7 +13,8 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;
 /* --- Kernel (T-Kernel, ARM code in RAM) --- */
 #define tk_cre_tsk     FN(int, 0x10039530, const void *)   /* 13 words, see docs/APPS.md; returns the task id */
 #define tk_sta_tsk     FN(int, 0x10039a04, int, int)
-#define tk_dly_tsk     FN(int, 0x10039a8c, u32)            /* sleep, milliseconds */
+#define tk_dly_tsk     FN(int, 0x10039a8c, u32)            /* sleep, milliseconds. By its place in the kernel's call
+                                                              table it is really tk_slp_tsk: a wake-up ends it early */
 #define tk_wai_sem_ADDR 0x10039c00
 
 /* --- Free RAM. Nothing in the firmware refers to 0x124AC980-0x124FFFFF ---

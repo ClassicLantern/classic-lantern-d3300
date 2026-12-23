@@ -74,6 +74,9 @@ included here. No code of the camera is replaced: only three pointers in method 
   12/9/6/4 for levels 0/1/2/3. On a real Live View image it marked exactly the same pixels as the D600
   version at the four levels.
 - **Speed:** the image is uncached, so each slice is copied in bursts of 32 bytes to normal RAM first.
+- The kernel call named `tk_dly_tsk` in the SDK (`0x10039A8C`) is, judging by its place in the call table, T-Kernel's
+  `tk_slp_tsk`: it also sleeps for the given milliseconds, but a wake-up would end it early. By the same reading
+  `0x1003A2E4` is `tk_dly_tsk` and `0x1003A2C4` is `tk_get_otm` (milliseconds since start). Not used, not tested.
 - **Known issue:** the measurement of the CPU clock gives 0 on the camera, so the time budget is not used and
   the app analyses 3 of the 8 slices per image.
 
