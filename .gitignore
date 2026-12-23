@@ -1,0 +1,14 @@
+# build output
+build/
+*.o
+*.elf
+*.raw
+apps/*/*.BIN
+__pycache__/
+tests/native
+# never commit Nikon firmware, original or patched, nor the cipher tables
+D3300_*.bin
+a860_*.bin
+b860_*.bin
+patched/
+xortabs.py

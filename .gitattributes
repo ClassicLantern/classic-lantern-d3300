@@ -1,0 +1,5 @@
+# keep these files byte for byte (checksums, camera logs)
+card/** -text
+docs/camera-tests/** -text
+apps/peaking/PEAKING.TXT -text
+tests/data/** -text

@@ -1,0 +1,3 @@
+Classic Lantern D3300 launcher 1.0, started from the i button
+APPS/PEAKING: loaded
+apps running: 1

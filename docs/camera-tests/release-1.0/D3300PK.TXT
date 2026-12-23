@@ -1,0 +1,9 @@
+Classic Lantern D3300 focus peaking 1.0
+state: on
+PEAKING.TXT: read, level/base 0, threshold base 12, color RED
+brightness threshold: B10 (automatic)
+images 0, ms average 0.0 max 0.0, kcycles 0/0, slices 0, rounds 0
+marks 0, overflow 0, noise median 2, thresholds 16 16 16 16 16 16 16 16
+hook calls 0, per display layer 0 0 0 0 0 0 0 0
+unexpected format: 0, last 00000000 0x0 at 00000000
+cycles per ms 0, measured 0, ticks 0

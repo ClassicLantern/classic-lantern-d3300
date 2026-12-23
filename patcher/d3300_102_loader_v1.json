@@ -1,0 +1,173 @@
+{
+ "format": "classic-lantern-patch-1",
+ "camera": "Nikon D3300",
+ "firmware": "1.02 (D3300_0102.bin)",
+ "name": "Classic Lantern loader v1 (i button long press)",
+ "input": {
+  "size": 24641548,
+  "sha256": "0484d43a471c64c2adcb0016868fcd937183e4f0b61ec964f6f23a62ad50152a"
+ },
+ "output": {
+  "size": 24641548,
+  "sha256": "76a937439133b0d118b59e4a33464fe51f16b0b74d49cd4a5d7c5d93cda268dc"
+ },
+ "note": "Offsets and bytes refer to the encrypted update file as distributed by Nikon. Only new bytes are stored; no Nikon code is included.",
+ "changes": [
+  {
+   "offset": 22767878,
+   "bytes": "9c84f5ff"
+  },
+  {
+   "offset": 22778442,
+   "bytes": "abf51d4f"
+  },
+  {
+   "offset": 22858558,
+   "bytes": "f0b2febb"
+  },
+  {
+   "offset": 24575826,
+   "bytes": "f4044cc843ac2e107960e3f89a964e6f9cc88656ac6b"
+  },
+  {
+   "offset": 24575849,
+   "bytes": "33e9b8cfacce40"
+  },
+  {
+   "offset": 24575857,
+   "bytes": "d5a6f6f136"
+  },
+  {
+   "offset": 24575863,
+   "bytes": "774ba57d"
+  },
+  {
+   "offset": 24575868,
+   "bytes": "e446687fbb3d424f326be7"
+  },
+  {
+   "offset": 24575880,
+   "bytes": "8f7b120ab1f54a60"
+  },
+  {
+   "offset": 24575889,
+   "bytes": "7abd31a59499ddc86520cdbe032a4ff0fe"
+  },
+  {
+   "offset": 24575907,
+   "bytes": "9f92af2e91f8d0dbba6e4b205dd15f480f831d9614eb2db3c6ba40615d59cc9c119dfe53836901dd4b2b8e"
+  },
+  {
+   "offset": 24575951,
+   "bytes": "a0a1e0f0407169"
+  },
+  {
+   "offset": 24575959,
+   "bytes": "76872f39a329f9"
+  },
+  {
+   "offset": 24575967,
+   "bytes": "97c27689f8c37e04a6617fe2d9805e4d05d34a3cc3598f"
+  },
+  {
+   "offset": 24575991,
+   "bytes": "ee7c67d2862a5384944b211789cb1efe619f86767da48320354901"
+  },
+  {
+   "offset": 24576019,
+   "bytes": "f8f4e06863882ebc7123088aecdd61d6709f0cae461ab33ab6dca1e14ece5ff9c51bc1bf09d8ec345bbb077bc0e83c"
+  },
+  {
+   "offset": 24576067,
+   "bytes": "afdb6fac3fb60ed50fe4f5794b3d99a52b616a84993ff2"
+  },
+  {
+   "offset": 24576091,
+   "bytes": "7a666aef0c1875d73781d209a5bbd60cc6aff65be9475543d0bd2059d917134f932501466fbd15088af63a78bdc4aa7d93b6d3248410815347274b"
+  },
+  {
+   "offset": 24576151,
+   "bytes": "78c0b425bbb6f8f466681d05670a4c371ea5ceb98372c0fa9c8f081858c44add73d585"
+  },
+  {
+   "offset": 24576187,
+   "bytes": "d0ee4d6c09822de76004cd688bb633"
+  },
+  {
+   "offset": 24576204,
+   "bytes": "a88cf1de9ffbc50037"
+  },
+  {
+   "offset": 24576214,
+   "bytes": "4901b8a27a"
+  },
+  {
+   "offset": 24576220,
+   "bytes": "220125"
+  },
+  {
+   "offset": 24576224,
+   "bytes": "d023f21ca1260c"
+  },
+  {
+   "offset": 24576232,
+   "bytes": "e1851d3a"
+  },
+  {
+   "offset": 24576237,
+   "bytes": "bc0b859143856e250c8ecf115b7e600fb18b3a"
+  },
+  {
+   "offset": 24576257,
+   "bytes": "34a7219a98b07b4860276a26d14ef9"
+  },
+  {
+   "offset": 24576273,
+   "bytes": "a4bd0fec25c329de2d971e7f358030fae971927bcb810995e043a0a68cd7a481bc5277cdcd82e3870f6e0da5cb6c97f9facf53e6a07f93cd92e4"
+  },
+  {
+   "offset": 24576332,
+   "bytes": "4699bd4f0dd7"
+  },
+  {
+   "offset": 24576339,
+   "bytes": "f17b43cd70093e524e866994d94e4cd7538856a74b7150ddafde54c866ee02aca040cf7e8f44dda45f48722b52e3fb210e1a913d6ede0d1091dcaae68fde64d1e2558e80128e621dade62d156e"
+  },
+  {
+   "offset": 24576417,
+   "bytes": "b840f5fce971ad95b7a9f217fe59ebba"
+  },
+  {
+   "offset": 24576434,
+   "bytes": "3d203cfac41e6771a208ae16"
+  },
+  {
+   "offset": 24576454,
+   "bytes": "83"
+  },
+  {
+   "offset": 24576457,
+   "bytes": "5abe"
+  },
+  {
+   "offset": 24576460,
+   "bytes": "f076c3"
+  },
+  {
+   "offset": 24576467,
+   "bytes": "a6"
+  },
+  {
+   "offset": 24576490,
+   "bytes": "dfb982b335f6bf"
+  },
+  {
+   "offset": 24576498,
+   "bytes": "eb"
+  },
+  {
+   "offset": 24641530,
+   "bytes": "8763"
+  }
+ ]
+}
