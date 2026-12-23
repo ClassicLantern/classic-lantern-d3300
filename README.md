@@ -4,13 +4,24 @@ A firmware modification for the **Nikon D3300 (firmware 1.02)** that lets the ca
 from the memory card, in the spirit of Magic Lantern. You flash it once; after that, new apps and
 new versions of apps are just files you copy to the card. No more flashing.
 
-It is the sibling of [Classic Lantern D600](https://github.com/ClassicLantern/classic-lantern-d600)
-and uses the same card layout and the same focus peaking.
-
 > **Classic Lantern is an independent project.** It is inspired by
 > [Magic Lantern](https://www.magiclantern.fm/) (Canon), WonderLantern (Nikon Z) and the
 > [NikonHacker](https://nikonhacker.com/) community, but it is not affiliated with any of them,
 > and it is not affiliated with, endorsed or supported by Nikon.
+
+## The Classic Lantern family
+
+Classic Lantern is one project for different Nikon DSLRs, with one goal: letting them run apps from the
+memory card, starting with focus peaking for manual lenses. Each camera has its own repository:
+
+| Camera | Firmware | Repository |
+|---|---|---|
+| Nikon D600 | C 1.04 | [classic-lantern-d600](https://github.com/ClassicLantern/classic-lantern-d600) |
+| Nikon D3300 | 1.02 | this repository |
+
+They share the card layout, the idea of apps in folders and the focus peaking algorithm. **Their files are
+not interchangeable:** each camera has a different processor and firmware. Never flash or load the files
+of one camera on another.
 
 ## How it works
 
