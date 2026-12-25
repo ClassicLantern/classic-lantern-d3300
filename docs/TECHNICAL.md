@@ -116,6 +116,26 @@ and the *body processor* (shutter, mirror, buttons), which talk through messages
 - Setting `0x633` (RAM `0x103E0284`): 0 = none, 1 = lossless, 2 = lossy. `0xDE` is the same for counting the photos that fit.
 - The files have compression tag 3 (lossless) and header `46 30`. Uncompressed 14 bits has no valid tag in this firmware.
 
+**The page in the menu** (camera, except where it says otherwise)
+
+The firmware still has part of a menu for the NEF bit depth, but it cannot be opened: the entry is not in any list, it has no
+text and its page leads nowhere. The app fills in what is missing, all in RAM.
+
+- **Menu rows:** table of 1212 rows at `0x90994DB4`, 5 words each: kind and flags, setting, −1, pointer to {parent row, parent
+  entry}, list. A list is {entries, submenu row of each entry (halfwords), values, number of entries}. The interface reads the
+  address of the table from RAM `0x103851C8` every time, so a changed copy is enough. Row 112 is the SHOOTING MENU and row 998 is
+  setting `0xDD`.
+- **Which entries are shown:** `0x10083F60` (in RAM) receives the entries of the menu that is about to be shown. The app adds
+  `0x8000067` there.
+- **Pages:** `0x9144EEFC`, 24 bytes per entry (`0x8000000` + n); +0x0C is the number of the page. Page `0x4F`, the one for the NEF
+  bit depth, showed an empty screen. The app opens `0x82` (Color space) instead, which also has two options with values 0 and 1.
+  The menu asks for a page with order 3 of the object at `0x1034B48C` +4.
+- **Texts:** object `0x10366C2C`, UTF-16. Third method: by name (`M-0407`), used for the entries of a list. Fourth: by number (774
+  = Color space), used for the title and options of a page. Language 3 is English and 4 is Spanish.
+- **OK in that page** always stores setting `0xAD` (color space): the number is fixed in the code at `0x901F1124`. The app replaces
+  the second method of the settings object (`0x103C92DC`, 43 methods) and turns `0xAD` into `0xDD` only while its page is open.
+- **Method tables:** the words in front of a table belong to it. Copy them too, and copy every method.
+
 ## Tests
 
 See [../tests/README.md](../tests/README.md).

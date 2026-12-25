@@ -1,7 +1,8 @@
 /* RAW14: 14-bit RAW on the Nikon D3300 1.02 (the camera only offers 12). Experimental.
    Active from the moment it is loaded until the camera is turned off, for photos whose image quality includes RAW.
-   APPS/RAW14/RAW14.TXT = OFF: it changes nothing, it only checks and writes LOGS/RAW14.TXT.
-   With the word LOSSLESS in that file, the NEF is compressed without loss (the D3300 only offers "lossy, type 2").
+   SHOOTING MENU -> NEF (RAW) recording: 12 bits (the camera as always) or 14 bits (compressed without loss). The choice is
+   kept in APPS/RAW14/RAW14.TXT: "12" or "14". OFF = it changes nothing, it only checks and writes LOGS/RAW14.TXT.
+   With the word LOSSY, 14 bits uses the lossy compression of the camera.
 
    What it changes, all in RAM (gone at power-off):
    - the camera's own internal setting "NEF bit depth" (0xDD), with the camera's own function. The D3300 has it but never
@@ -17,9 +18,14 @@
    - the camera's own list of reasons not to shoot (setting 0x517, the one it uses when the memory is full): one reason of
      our own from the start of the reading until the sensor is off, about 0.3 seconds. Without it, a photo started at the
      wrong moment (seen 0.32 s after the previous one) came out broken. It is taken away after 1.5 s in any case.
-   LOSSLESS changes, in the same way, the camera's own settings 0x633 (compression used for each photo: 0 = none,
+   With 14 bits it also changes, in the same way, the camera's own settings 0x633 (compression used for each photo: 0 = none,
    1 = lossless, 2 = lossy) and 0xDE (the same, for counting the photos that fit). The code for it is complete in the
    firmware: encoder mode and tables for 12 and 14 bits, file tags and a bigger file buffer (48 MB instead of 31).
+   The menu entry is the camera's own, but the D3300 leaves it out of the list, has no text for it and never opens its page.
+   In RAM, the app adds it to the list (a copy of the table, one pointer) and to the entries that the menu code asks for (a
+   hook in the function that receives them). When it is chosen, the app opens the page of "Color space" instead, which also has
+   two options with the values 0 and 1; until the menu is shown again, that page shows our texts and the value of the bits. Its
+   code always stores the choice as color space, so the app also receives what is stored and turns it into the bits.
    Copyright (C) 2026 Classic Lantern contributors. GPL-3.0-or-later. */
 #include "d3300.h"
 #include "lib.h"
@@ -63,10 +69,36 @@ CL_APP("RAW14", start, menu);
 #define READY_AT  182u            /* milliseconds after the reading starts */
 #define READY_MAX 196u            /* later than this it is useless */
 #define ALL_OK    0xFFu
+/* Menus: table of 1212 rows of 5 words {kind and flags, setting, -1, pointer to {parent row, parent entry}, list}
+   list = {entries, submenu row of each entry (halfwords), value of each entry, number of entries} */
+#define UI_TABLE  0x103851C8u     /* the interface reads this pointer every time it needs a row */
+#define UI_ROM    0x90994DB4u
+#define UI_ROWS   1212u
+#define ROW_SHOOT 112u            /* SHOOTING MENU */
+#define ROW_BITS  998u            /* setting 0xDD: two entries, values 0 and 1 */
+#define E_SIZE    0x8000066u      /* Image size */
+#define E_NEF     0x8000067u      /* NEF (RAW) recording: missing from the list */
+#define ASK       0x10083F60u     /* (context, row, source rows, how many, entries, number of entries) */
+#define ASK_FIRST 0xE92D4FFFu
+#define ISLAND2   ((volatile u32 *)(SPARE_FN + 0x38))
+#define ROW_COLOR 38u             /* Color space: setting 0xAD, two entries, values 0 and 1 */
+#define COLOR     0xADu
+#define VIEW_BITS 0x4Fu           /* number of the page of each entry */
+#define VIEW_COLOR 0x82u
+#define CREATOR   0x1034B48Cu     /* object that makes the pages; +4 = object that receives the orders of the menu */
+#define CREATOR_VT 0x9151DB70u    /* fifth method: make page (object, number) */
+#define CREATOR_MAKE 0x9003344Fu
+/* Object that gives the texts, in UTF-16. Third method: by name (object, "M-0407", language, &bytes, info). Fourth: the same by
+   number. The labels of the menu entries come by name; the title and the options of a page, by number */
+#define TEXTS     0x10366C2Cu
+#define TEXTS_VT  0x9154AD70u
+#define TEXTS_GET 0x901659B7u
+#define TEXTS_NUM 0x90165AE9u
+#define N_COLOR   774u            /* "M-0407" Color space; the next two are sRGB and Adobe RGB */
 
 static u32 vt[VT_WORDS + 2] __attribute__((aligned(32)));
 static volatile u32 on, asked, vd, vd_pos, photos, ready, ready_ms, late, errors;
-static u32 receiver, ok_all, sizes1, lossless;
+static u32 receiver, ok_all, sizes1, lossless, can_lossless, want_lossy;
 __attribute__((noinline)) static int set(u32 id, u32 addr, u32 v)
 {
     u32 x = v; ((u32 (*)(u32, u32, const u32 *))SETTINGS_SET)(SETTINGS, id, &x);
@@ -80,7 +112,7 @@ static u32 now_ms(void) { u32 t[2]; ((int (*)(u32 *))OTM)(t); return t[1]; }
 __attribute__((used)) static int info_set(void *self, u8 *blk)
 {
     asked++;
-    if (on && raw() && blk[0x24] == 0) { blk[0x24] = 1; photos++; }
+    if (on && raw() && W32(NEF_BITS) == 1 && blk[0x24] == 0) { blk[0x24] = 1; photos++; }
     return ((int (*)(void *, u8 *))INFO_SET)(self, blk);
 }
 /* Every step of the sensor driver, just after it has been written down. The preparation always sets +0xB to "12 bits";
@@ -105,7 +137,7 @@ __attribute__((naked, target("arm"), used)) static void otm_hook(void)
                      "1: push {r3, lr}\n ldr pc, 3f\n2: .word %c0\n3: .word %c1\n" :: "i"(STEP_RET), "i"(OTM + 4));
 }
 /* Copy of the driver's step log, which only holds the last 128: for LOGS/RAW14.BIN */
-#define NLOG 1500u
+#define NLOG 700u
 static struct { char id[8]; u32 n, pos, pad[4]; struct { u8 c0, c1, m1, m0, flags, tick, photos, ready; } e[NLOG]; } L __attribute__((aligned(32)));
 static u32 lpos, ticks;
 static void copy_steps(void)
@@ -179,13 +211,182 @@ static u32 check(void)
         || (W32(NO_SHOOT) & OUR_REASON)) k &= ~128u;
     return k;
 }
+/* ---- the menu entry ---- */
+#define VT_PRE 6u                 /* the words in front of a method table belong to it: they are copied too */
+static void vt_copy(u32 *to, u32 from, u32 n) { for (u32 i = 0; i < VT_PRE + n; i++) to[i] = W32(from - VT_PRE * 4 + 4 * i); }
+static u32 table[UI_ROWS * 5], list[4], ids[24], vals[24], parent[2], asked_ids[40]; static u16 subs[24];
+static u32 menu_on; static volatile u32 shown, changes, saves, save_err;
+/* page: 1 while the page of "Color space" is ours. color0: the color space when it was opened */
+static volatile u32 page, opened, chosen, color0, guarded, n_calls; static u32 color_at, make_vt[VT_PRE + 8], text_vt[VT_PRE + 8], set_vt[VT_PRE + 48], order_obj, order_vt[VT_PRE + 40], order_fn;
+static u8 calls[16][2];                                                    /* last orders of the menu: order, page */
+static void page_set(u32 v)
+{
+    if (v && !page) { color0 = W32(color_at); opened++; }
+    page = v;
+    table[ROW_COLOR * 5 + 1] = v ? 0xDDu : COLOR;
+    table[ROW_COLOR * 5 + 3] = v ? (u32)parent : W32(UI_ROM + ROW_COLOR * 20 + 12);
+}
+static u32 page_number(u32 n) { if (n == VIEW_BITS) { page_set(1); return VIEW_COLOR; } if (page) page_set(0); return n; }
+/* Orders of the menu. 3 and 4 = open a page: the first method of the parameter gives the address of its number */
+static int order(void *self, u32 what, u32 *par)
+{
+    u32 *d = 0;
+    if ((what == 3 || what == 4) && par) d = ((u32 *(*)(void *))W32(W32((u32)par)))(par);
+    u32 k = n_calls++ & 15; calls[k][0] = (u8)what; calls[k][1] = d ? (u8)*d : 0xFF;
+    if (d && what == 3) *d = page_number(*d);
+    return ((int (*)(void *, u32, u32 *))order_fn)(self, what, par);
+}
+/* Second method of the settings: change one (object, number, address of the new value) */
+static u32 store(void *self, u32 id, const u32 *v)
+{
+    if (id == COLOR && page && v && *v <= 1) { id = 0xDD; chosen++; }
+    return ((u32 (*)(void *, u32, const u32 *))SETTINGS_SET)(self, id, v);
+}
+/* The same, if the number arrives here unchanged */
+static void *make_page(void *self, u32 n)
+{
+    if (n == VIEW_BITS) n = page_number(n);
+    return ((void *(*)(void *, u32))CREATOR_MAKE)(self, n);
+}
+static const u16 T_ENTRY[2][19] = { u"NEF (RAW) recording", u"Grabaci\u00F3n NEF (RAW)" }, T_12[2][8] = { u"12-bit", u"12 bits" },
+    T_14[2][20] = { u"14-bit, lossless", u"14 bits, sin p\u00E9rdida" };
+static int same(const char *a, const char *b, int n) { while (n-- > 0) { if (*a != *b) return 0; if (!*a) return 1; a++; b++; } return 1; }
+typedef const void *(*by_name_t)(void *, const char *, u32, u32 *, void *);
+typedef const void *(*by_number_t)(void *, u32, u32, u32 *, void *);
+static volatile u32 texts;
+/* which: 0 = the entry and the title, 1 and 2 = the options. The information about the letters is the one of "Color space" */
+static const void *ours(void *self, u32 which, u32 lang, u32 *bytes, void *info)
+{
+    u32 es = lang == 4, n = 0;
+    const u16 *t = which == 0 ? T_ENTRY[es] : which == 1 ? T_12[es] : T_14[es]; u32 max = which == 0 ? 19 : which == 1 ? 8 : 20;
+    ((by_number_t)TEXTS_NUM)(self, N_COLOR, lang, bytes, info);
+    while (n < max && t[n]) n++;
+    *bytes = n * 2; texts++; return t;
+}
+static const void *text(void *self, const char *name, u32 lang, u32 *bytes, void *info)
+{
+    if (name && bytes) {
+        if (same(name, "M-0048", 7)) return ours(self, 0, lang, bytes, info);
+        if (page && same(name, "M-0407", 7)) return ours(self, 0, lang, bytes, info);
+        if (page && same(name, "M-0407-01", 10)) return ours(self, 1, lang, bytes, info);
+        if (page && same(name, "M-0407-02", 10)) return ours(self, 2, lang, bytes, info);
+    }
+    return ((by_name_t)TEXTS_GET)(self, name, lang, bytes, info);
+}
+static const void *text_number(void *self, u32 n, u32 lang, u32 *bytes, void *info)
+{
+    if (page && bytes && n - N_COLOR <= 2) return ours(self, n - N_COLOR, lang, bytes, info);
+    return ((by_number_t)TEXTS_NUM)(self, n, lang, bytes, info);
+}
+/* These objects may be created with the first menu: looked for every time the list is shown */
+__attribute__((noinline)) static void swap(u32 addr, u32 from, u32 to) { u32 v = W32(addr); if (v == from) { v = to; __asm__ volatile("" ::: "memory"); W32(addr) = v; } }
+static void late_install(void)
+{
+    swap(TEXTS, TEXTS_VT, (u32)&text_vt[VT_PRE]); swap(CREATOR, CREATOR_VT, (u32)&make_vt[VT_PRE]);
+    u32 o = W32(CREATOR + 4), v, f;
+    if (o < 0x10000000 || o >= 0x12B00000 || (o & 3)) return;
+    v = W32(o); if (v == (u32)&order_vt[VT_PRE]) return;
+    if (v < 0x91400000 || v >= 0x91700000 || (v & 3)) return;
+    f = W32(v); if (!(f & 1) || f < 0x90020000 || f >= 0x90380000 || (order_fn && f != order_fn)) return;
+    order_fn = f; order_obj = v;
+    vt_copy(order_vt, v, 40);
+    order_vt[VT_PRE] = (u32)order;
+    __asm__ volatile("dsb" ::: "memory");
+    W32(o) = (u32)&order_vt[VT_PRE];
+}
+/* sp: r0-r3, r12, lr and then the arguments that came on the stack */
+__attribute__((used)) static void ask_fix(u32 *sp)
+{
+    u32 *e = (u32 *)sp[6], n = sp[7], k = 0;
+    if (sp[1] != ROW_SHOOT || n < 2 || n > 38) return;
+    if (page) page_set(0);
+    late_install();
+    for (u32 i = 0; i < n; i++) if (e[i] == E_NEF) return;
+    for (u32 i = 0; i < n; i++) { asked_ids[k++] = e[i]; if (e[i] == E_SIZE) asked_ids[k++] = E_NEF; }
+    if (k != n + 1) return;
+    sp[6] = (u32)asked_ids; sp[7] = k; shown++;
+}
+__attribute__((naked, target("arm"), used)) static void ask_hook(void)
+{
+    __asm__ volatile("push {r0-r3, r12, lr}\n mov r0, sp\n bl ask_fix\n pop {r0-r3, r12, lr}\n"
+                     "push {r0-r11, lr}\n ldr pc, 3f\n3: .word %c0\n" :: "i"(ASK + 4));
+}
+__attribute__((noinline)) static int menu_prepare(void)
+{
+    u32 a = UI_ROM + ROW_SHOOT * 20, b = UI_ROM + ROW_BITS * 20, d = W32(a + 16), k = 0;
+    if (W32(UI_TABLE) != UI_ROM || W32(ASK) != ASK_FIRST || ISLAND2[0] != *(volatile u32 *)(0x915C70B0 + SPARE_FN + 0x38 - 0x1003CD50)) return 0;
+    if (W32(a) != 0 || W32(a + 8) != 0x8000054 || d != 0x90989F7C || W32(d + 12) != 17) return 0;
+    if (W32(b) != 0x10000 || W32(b + 4) != 0xDD || W32(b + 12) != 0 || W32(W32(b + 16) + 12) != 2) return 0;
+    for (u32 i = 0; i < 17; i++) {
+        ids[k] = W32(W32(d) + 4 * i); subs[k] = W16(W32(d + 4) + 2 * i); vals[k] = W32(W32(d + 8) + 4 * i);
+        if (ids[k] == E_NEF) return 0;
+        if (ids[k++] == E_SIZE) { ids[k] = E_NEF; subs[k] = ROW_BITS; vals[k++] = 4; }     /* 4 = its place in the full menu */
+    }
+    if (k != 18) return 0;
+    u32 c = UI_ROM + ROW_COLOR * 20, e = W32(c + 16);
+    if (W32(c) != 0x10000 || W32(c + 4) != COLOR || W32(e + 12) != 2 || W32(W32(e + 8)) != 0 || W32(W32(e + 8) + 4) != 1) return 0;
+    if ((W32(CREATOR) && W32(CREATOR) != CREATOR_VT) || W32(CREATOR_VT + 16) != CREATOR_MAKE || (W32(TEXTS) && W32(TEXTS) != TEXTS_VT) || W32(TEXTS_VT + 8) != TEXTS_GET || W32(TEXTS_VT + 12) != TEXTS_NUM) return 0;
+    color_at = W32(0x9146F6D0u + 20 * COLOR);
+    vt_copy(make_vt, CREATOR_VT, 8); vt_copy(text_vt, TEXTS_VT, 8); vt_copy(set_vt, SETTINGS_VT, 48);     /* 5, 6 and 43 methods */
+    set_vt[VT_PRE + 1] = (u32)store; make_vt[VT_PRE + 4] = (u32)make_page; text_vt[VT_PRE + 2] = (u32)text; text_vt[VT_PRE + 3] = (u32)text_number;
+    list[0] = (u32)ids; list[1] = (u32)subs; list[2] = (u32)vals; list[3] = k; parent[0] = ROW_SHOOT; parent[1] = E_NEF;
+    memcpy(table, (const void *)UI_ROM, sizeof table);
+    table[ROW_SHOOT * 5 + 4] = (u32)list; table[ROW_BITS * 5 + 3] = (u32)parent;
+    return 1;
+}
+static void menu_install(void)
+{
+    ISLAND2[1] = (u32)ask_hook; ISLAND2[0] = 0xE51FF004;                   /* ldr pc, [pc, #-4] */
+    cache_sync(SPARE_FN + 0x38, 8);
+    __asm__ volatile("dsb" ::: "memory");
+    W32(UI_TABLE) = (u32)table;                                            /* the table first: the hook needs the new entry */
+    __asm__ volatile("dsb" ::: "memory");
+    W32(ASK) = 0xEA000000 | (((SPARE_FN + 0x38 - ASK - 8) >> 2) & 0xFFFFFF);
+    cache_sync(ASK, 4);
+    late_install(); W32(SETTINGS) = (u32)&set_vt[VT_PRE];
+    menu_on = 1;
+}
+/* The compression follows the bits: 12 = the camera's own lossy one, 14 = lossless */
+__attribute__((noinline)) static void compression(u32 bits14)
+{
+    u32 v = bits14 && !want_lossy ? 1 : 2;
+    if (!can_lossless) return;
+    lossless = 0;
+    if (set(0xDE, NEF_COMP, v) && set(0x633, NEF_USED, v)) lossless = v == 1;
+    else { set(0x633, NEF_USED, 2); set(0xDE, NEF_COMP, 2); }
+}
+/* Watches the setting that the menu changes, and keeps the choice on the card 1.5 s later */
+static char choice[32] __attribute__((aligned(32))), choice_path[48];
+static void menu_task(int c, void *x)
+{
+    u32 last = W32(NEF_BITS), t = 0, due = 0, watch = 0;
+    (void)c; (void)x;
+    for (;;) {
+        tk_dly_tsk(50);
+        u32 b = W32(NEF_BITS), c = W32(color_at);
+        /* our page must never change the color space: if it did, that was the choice of the bits */
+        if (page || watch) { if (c != color0 && c <= 1) { set(COLOR, color_at, color0); set(0xDD, NEF_BITS, c); b = c; guarded++; } watch = page; }
+        if (b != last && b <= 1) { last = b; compression(b); changes++; due = 1; t = now_ms(); }
+        if (due && !busy && now_ms() - t >= 1500) {
+            due = 0;
+            for (u32 i = 0; i < 30; i++) choice[i] = ' ';
+            choice[0] = '1'; choice[1] = b ? '4' : '2'; if (want_lossy) memcpy(choice + 3, "LOSSY", 5);
+            choice[30] = '\r'; choice[31] = '\n';
+            if (cl_write_file(choice_path, 32, choice) == 32) saves++; else save_err++;
+        }
+    }
+}
 static void report(void)
 {
-    t_new(); t_str("Classic Lantern D3300, RAW14 1.0: "); t_str(on ? "active, RAW photos have 14 bits until power-off" : "NOT active, the camera works as always"); t_nl();
+    t_new(); t_str("Classic Lantern D3300, RAW14 1.1: "); t_str(on ? W32(NEF_BITS) == 1 ? "active, RAW photos have 14 bits" : "active, set to 12 bits: the camera works as always" : "NOT active, the camera works as always"); t_nl();
     t_str("checks "); t_hex(ok_all); t_str(ok_all == ALL_OK ? " (all as expected)" : " (NOT as expected: nothing was changed)"); t_nl();
     t_str("quality "); t_dec(W32(QUALITY)); t_str(raw() ? " (includes RAW)" : " (no RAW: these photos are not changed)"); t_str(", NEF bits "); t_dec(W32(NEF_BITS)); t_str(", compression "); t_dec(W32(NEF_USED)); t_str(" "); t_dec(W32(NEF_COMP)); t_str(" "); t_dec(W32(NEF_SMALL)); t_str(lossless ? " (lossless)" : " (lossy, as always)"); t_nl();
     t_str("14-bit photos asked "); t_dec(photos); t_str(", photo-read line raised "); t_dec(ready); t_str(" (last at "); t_dec(ready_ms); t_str(" ms), not raised "); t_dec(late); t_str(", camera errors seen "); t_dec(errors); t_nl();
     t_str("shooting held "); t_dec(holds); t_str(" times (line "); t_dec(line_held); t_str(", free "); t_dec(line_free); t_str("), expired "); t_dec(expired); t_str(", photos started too soon "); t_dec(early); t_str(", reasons now "); t_hex(W32(NO_SHOOT)); t_nl();
+    t_str("menu entry "); t_str(menu_on ? "added" : "NOT added"); if (W32(TEXTS) != (u32)&text_vt[VT_PRE]) t_str(" (no texts)"); if (W32(CREATOR) != (u32)&make_vt[VT_PRE]) t_str(" (no pages)"); t_str(", listed "); t_dec(shown); t_str(" times, bits changed "); t_dec(changes); t_str(" times, saved "); t_dec(saves); t_str(", save errors "); t_dec(save_err); t_nl();
+    t_str("page opened "); t_dec(opened); t_str(" times, chosen "); t_dec(chosen); t_str(" times, now "); t_dec(page); t_str(", texts "); t_dec(texts); t_str(", color space "); t_dec(menu_on ? W32(color_at) : 9); t_str(" put back "); t_dec(guarded); t_str(", orders "); t_dec(n_calls); t_str(" by "); t_hex(order_obj); t_str(":");
+    for (u32 i = n_calls > 16 ? n_calls - 16 : 0; i < n_calls; i++) { t_str(" "); t_dec(calls[i & 15][0]); t_str("/"); t_dec(calls[i & 15][1]); }
+    t_nl();
     t_str("sensor driver flags "); t_hex(W32(SNS + 0x20)); t_nl();
     t_save("RAW14.TXT");
     memcpy(L.id, "R14STP02", 8); L.pos = lpos;
@@ -194,21 +395,18 @@ static void report(void)
 static void menu(const char *dir) { (void)dir; report(); }
 
 /* Only if everything is as expected. "46 30" is the header of the 14-bit lossless NEF in the firmware */
-__attribute__((noinline)) static void go_lossless(void)
+__attribute__((noinline)) static int lossless_ready(void)
 {
-    if (!on) return;
-    if (W32(NEF_USED) != 2 || W32(NEF_COMP) != 2 || W32(NEF_SMALL) != 0) return;
-    if (W32(0x9146F6D0u + 20 * 0x633) != NEF_USED || W32(0x9146F6D0u + 20 * 0xDE) != NEF_COMP) return;
-    if (W16(0x912821C2u) != 0x3046 || W16(0x912821C4u) != 0x0800) return;
-    if (set(0xDE, NEF_COMP, 1) && set(0x633, NEF_USED, 1)) { lossless = 1; return; }
-    set(0x633, NEF_USED, 2); set(0xDE, NEF_COMP, 2);
+    if (W32(NEF_USED) != 2 || W32(NEF_COMP) != 2 || W32(NEF_SMALL) != 0) return 0;
+    if (W32(0x9146F6D0u + 20 * 0x633) != NEF_USED || W32(0x9146F6D0u + 20 * 0xDE) != NEF_COMP) return 0;
+    return W16(0x912821C2u) == 0x3046 && W16(0x912821C4u) == 0x0800;
 }
 static int start(const char *dir)
 {
     static char b[64] __attribute__((aligned(32))); static u32 ct[13]; char p[48];
     int n = s_join(p, sizeof p, dir, "RAW14.TXT") ? cl_read_file(p, sizeof b - 4, b) : 0;
-    int ll = 0;
-    for (int i = 0; i + 8 <= n; i++) { int k = 0; while (k < 8 && (b[i + k] | 32) == "lossless"[k]) k++; if (k == 8) ll = 1; }
+    for (int i = 0; i + 5 <= n; i++) { int k = 0; while (k < 5 && (b[i + k] | 32) == "lossy"[k]) k++; if (k == 5) want_lossy = 1; }
+    int first = !(n >= 2 && b[0] == '1' && b[1] == '2');                   /* 1 = start with 14 bits */
     int off = n >= 3 && (b[0] | 32) == 'o' && (b[1] | 32) == 'f' && (b[2] | 32) == 'f';
     ok_all = check();
     if (!off && ok_all == ALL_OK) {
@@ -219,6 +417,7 @@ static int start(const char *dir)
         ct[2] = (u32)hold_task; ct[3] = 30; ct[10] = 0x32574152;
         id = tk_cre_tsk(ct);
         if (id <= 0 || tk_sta_tsk(id, 0) != 0) return 0;
+        int menu_ok = s_join(choice_path, sizeof choice_path, dir, "RAW14.TXT") && menu_prepare();
         for (u32 i = 0; i < VT_WORDS + 2; i++) vt[i] = W32(INFO_VT - 8 + i * 4);
         vt[2] = (u32)info_set;
         ISLAND[1] = (u32)otm_hook; ISLAND[0] = 0xE51FF004;                 /* ldr pc, [pc, #-4] */
@@ -228,8 +427,14 @@ static int start(const char *dir)
         W32(SIZES + 4) = ROWS14_OK;
         __asm__ volatile("dsb" ::: "memory");
         W32(receiver) = (u32)&vt[2];                                       /* a single word: for the next photos */
-        if (set(0xDD, NEF_BITS, 1)) on = 1;
-        if (ll) go_lossless();
+        can_lossless = lossless_ready();
+        if (!first || set(0xDD, NEF_BITS, 1)) on = 1;
+        if (on) compression(first);
+        if (on && menu_ok) {
+            ct[2] = (u32)menu_task; ct[3] = 100; ct[10] = 0x33574152;
+            id = tk_cre_tsk(ct);
+            if (id > 0 && tk_sta_tsk(id, 0) == 0) menu_install();
+        }
     }
     report();
     return 1;

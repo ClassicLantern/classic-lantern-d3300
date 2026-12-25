@@ -1,6 +1,6 @@
 # RAW14 logs
 
-`LOGS/RAW14.TXT` as written by the camera on 23 December 2026. Only the file names were changed.
+`LOGS/RAW14.TXT` as written by the camera before version 1.0, on 23 December 2026. Only the file names were changed.
 
 | File | What happened |
 |---|---|

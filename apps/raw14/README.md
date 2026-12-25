@@ -1,8 +1,12 @@
 # RAW14: 14-bit RAW (Classic Lantern D3300 app, experimental)
 
-The D3300 only offers 12-bit RAW. With this app, photos whose image quality includes RAW are recorded with **14
-bits** and, if you want, with **lossless compression**. The files are normal NEFs. LibRaw opens them; other programs have
-not been tried.
+The D3300 only offers 12-bit RAW. With this app you choose in the camera's own menu between 12 bits, as always, and **14 bits
+with lossless compression**. It applies to photos whose image quality includes RAW. The files are normal NEFs. LibRaw opens
+them; other programs have not been tried.
+
+<img src="../../docs/images/raw14-menu.jpg" width="450" alt="The page that the app adds to the SHOOTING MENU, in Spanish: 12 bits, or 14 bits without loss">
+
+*The page in the menu of a D3300 set to Spanish.*
 
 **Is it worth it?** Only at low ISO, and only in the deep shadows. Measured on one camera, same scene, smooth areas:
 
@@ -20,30 +24,53 @@ It is in the `card` folder but it is **not loaded by default**. In `APPS/APPS.TX
 Then load the apps as always: hold **i** for about 3 seconds, or open MENU → SETUP MENU → Image comment. It works from
 that moment until you turn the camera off. Focus peaking can be loaded at the same time.
 
+## Choose 12 or 14 bits
+
+MENU → SHOOTING MENU → **NEF (RAW) recording**, after Image size. The entry is there only while the app is loaded.
+
+| Option | What you get |
+|---|---|
+| **12-bit** | What the camera always does: 12 bits, lossy compression, normal speed. Better for bursts. |
+| **14-bit, lossless** | 14 bits, nothing lost in the compression. Bigger files and slower bursts. |
+
+The choice applies from the next photo. The app writes it on the card 1.5 seconds later and uses it again the next time you load
+the apps. The texts are in Spanish if the camera is in Spanish, and in English in any other language.
+
+The box on the right of the entry, where the camera shows the current value, stays empty. Open the page to see it.
+
 ## RAW14.TXT
 
 | Contents | Meaning |
 |---|---|
-| `ON LOSSLESS` | 14 bits, lossless compression. This is what the `card` folder has. |
-| `ON` or no file | 14 bits, with the lossy compression the camera always uses |
-| `OFF` | Changes nothing. It only checks and writes the log. |
+| `14` | Starts with 14 bits, lossless. This is what the `card` folder has. Any other text, or no file, does the same. |
+| `12` | Starts with 12 bits, as the camera always does |
+| `14 LOSSY` | 14 bits with the lossy compression the camera always uses. The menu still says "lossless". |
+| `OFF` | Changes nothing and adds nothing to the menu. It only checks and writes the log. |
 
-## What changes when you use it
+The menu writes `12` or `14` here for you.
+
+**If you used version 1.0:** `ON` without `LOSSLESS` used to mean lossy compression. Now it is lossless; write `14 LOSSY` to
+get the old one.
+
+## What changes with 14 bits
 
 - **Bigger files:** lossless files were 24–29 MB up to ISO 800 and up to 45 MB at ISO 25600.
 - **Slower continuous shooting:** about 2.7 photos per second in the test at 1/640. Reading the sensor takes longer with 14
   bits, and the app does not let the next photo start until the previous one has been read.
 - Photos in JPEG only and videos are not changed.
+- The menu page is borrowed from Color space. Your color space is not changed.
 
 ## Tested and not tested
 
 On one D3300 with firmware 1.02:
 
-- **Final code, lossless:** 6 photos, including ISO 6400 and above, and a video in between, without errors. The published
-  file differs from the one tested only in the version text.
-- **Previous build, lossless:** 11 photos in two bursts without errors; the 5 files examined were complete.
+- **Version 1.1, the menu:** changed the bits three times without errors. The photo taken with each option had the right
+  format (12 bits lossy, 14 bits lossless), both at ISO 1600. The texts are right in Spanish and English. The published file
+  differs from the one tested only in the version text.
+- **Version 1.0, lossless:** 6 photos, including ISO 6400 and above, and a video in between, without errors.
+- **Before 1.0, lossless:** 11 photos in two bursts without errors; the 5 files examined were complete.
 - **First builds, lossy compression:** RAW+JPEG, Live View, flash, 1/4000 s and 2 s.
-- **Not tested:** RAW+JPEG and Live View with lossless, long bursts until the memory is full, long exposure noise reduction, and
+- **Not tested:** the menu in other languages, RAW+JPEG and Live View with lossless, long bursts until the memory is full, long exposure noise reduction, and
   any other D3300.
 
 **Avoid ISO 25600 (Hi 1).** Noise compresses badly: one photo used about 43 of the 48 MB the camera reserves. If a photo did not
@@ -60,7 +87,7 @@ It should not happen. Without turning the camera off, open MENU → SETUP MENU �
 ## Build
 
 ```
-python3 sdk/mkapp.py RAW14.BIN apps/raw14/raw14.c
+python3 sdk/mkapp.py RAW14.BIN apps/raw14/raw14.c --base 0x124F4800 --opt=-Os
 ```
 
 How it works: [docs/TECHNICAL.md](../../docs/TECHNICAL.md#raw14-app-appsraw14).
