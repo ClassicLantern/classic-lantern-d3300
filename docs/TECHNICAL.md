@@ -102,6 +102,10 @@ and the *body processor* (shutter, mirror, buttons), which talk through messages
   when a fixed timer ends: about 165 ms with 12 bits and 212 ms with 14. The photo is fine, but the error is shown.
 - The app raises the line at 182 ms. The step log of the driver is at `0x10319120`: 2 letters and 16-bit milliseconds per step.
   `VD` = reading starts, `DF` = data received, `CD` = finished, `D0` = sensor off.
+- **Do not follow that log by its position.** Each step is written in two parts (letters, then time) by `0x902012D4`. In Live View,
+  with hundreds of steps per second, one can get in the middle of another and leave everything after it shifted by 2 bytes until
+  the camera is turned off (seen in a log). Since 1.2 the app takes the letters from the call: at `tk_get_otm`, r3 − 1 is the
+  position of the first letter and r1 is the second letter.
 - `DF` does not tell whether the line is up: up to ISO 3200 it comes at 212 ms, from ISO 6400 at 152 ms.
 
 **Photos in quick succession** (camera)

@@ -51,10 +51,20 @@ class Cam(Camera):
         s.u.mem_write(SNS, bytes(1)); s.call(0x9020528F, q); s.call(0x902012D5, 0x51, 0xA)
         m = s.u.mem_read(SNS, 16); return d, m[0xB], m[0xC]
     def fake_clock(s):
-        return s.u.hook_add(UC_HOOK_CODE, lambda u, *_: (u.mem_write(u.reg_read(R0), struct.pack('<II', 0, 70000 + s.clock)), s.ret(0)), begin=OTM, end=OTM)
-    def steps(s, data, pos=None):
-        """what the driver's step log contains"""
-        s.u.mem_write(TRACE, data); s.u.mem_write(SNS + 0x1A, struct.pack('<H', len(data) if pos is None else pos))
+        """the time is s.clock. The call of the step log goes through the app's hook first, as in the camera"""
+        now = lambda: struct.pack('<II', 0, 70000 + s.clock); u = s.u; STEP = 0x902012F1; hooked = s.get(OTM) != 0xE92D4008
+        def first(*_):
+            if not (hooked and u.reg_read(LR) == STEP): u.mem_write(u.reg_read(R0), now()); s.ret(0)
+        def second(*_):                                                    # after the hook and the instruction it replaces
+            sp = u.reg_read(SP); u.reg_write(LR, s.get(sp + 4)); u.reg_write(SP, sp + 8); u.mem_write(u.reg_read(R0), now()); s.ret(0)
+        u.hook_add(UC_HOOK_CODE, second, begin=OTM + 4, end=OTM + 4)
+        return u.hook_add(UC_HOOK_CODE, first, begin=OTM, end=OTM)
+    def note(s, name):
+        """the camera's own code notes down a step"""
+        s.call(0x902012D5, name[0], name[1])
+    def shift(s, n):
+        """the step log of the camera, moved n bytes"""
+        s.u.mem_write(SNS + 0x16, b'\xff\x01'); s.u.mem_write(SNS + 0x1A, struct.pack('<H', n))
 
 # on, off and checks
 TASKS = len(Camera(CODE, {}).tasks); G14 = (1, 0, 0); G12 = (0, 1, 1)
@@ -75,7 +85,7 @@ def otm(c, lr):
     for r, v in ((SP, 0x10F0F000), (LR, lr), (R0, 0x55), (R1, 1), (R2, 2), (R3, 3)): u.reg_write(r, v)
     u.emu_start(OTM, lr & ~1, count=400); u.hook_del(h); return got, u.reg_read(SP)
 a, b = Cam(None), Cam(b'OFF')
-for lr in (0x902012F1, 0x90100001, 0x10020000): assert otm(a, lr) == otm(b, lr)
+for lr in (0x902012F1, 0x90100001, 0x10020000): x, y = otm(a, lr), otm(b, lr); assert x[0][-1:] == y[0] and x[1] == y[1] and len(x[0]) == (2 if lr == 0x902012F1 else 1), (x, y)   # for the step log the app also asks for the time
 ok('the hooked system clock call behaves the same')
 c = Cam(badvt=True); assert 'NOT as expected' in c.text() and c.get(BITS) == 0 and c.get(OTM) == 0xE92D4008; ok('if anything is not as expected, it changes nothing')
 
@@ -89,16 +99,20 @@ off, on = Cam(b'OFF'), Cam(); assert alloc(off, 0) >= need(1.5) and alloc(off, 1
 ok('memory: a 14-bit photo fits (without the fix, %d bytes would be missing)' % (need(2) - alloc(off, 1)))
 
 # "photo read" line. steps = (ms after the reading starts, step), as recorded on the camera
-def line(raw=True, late=0, steps=(), burst=False):
-    c = Cam(quality=6 if raw else 2); c.photo(); c.u.mem_write(SNS + 0x16, b'\xff\x01'); c.fake_clock()
+def line(raw=True, late=0, steps=[], burst=False, at=0, live=False, other=None):
+    c = other or Cam(quality=6 if raw else 2); c.shift(at); c.fake_clock()
+    if live:                                                               # Live View before: its flag is on, and off for the photo
+        c.u.mem_write(SNS, b'\1'); [c.note(n) for n in (b'VD', b'DF', b'B\7') * 5]; c.shift(at)
+    c.photo()
     if burst: c.u.mem_write(SNS + 0xB, bytes([1, 1]))                       # the next photo is already prepared
-    c.steps(bytes(0x1FC) + b'VD', 0x1FE); c.call(SYM['on_step'] | 1); c.steps(bytes(0x1FC) + b'VD' + struct.pack('>H', 70000 & 0xFFFF), 0)
-    def tick(i):
-        d = c.u.reg_read(R0); c.clock += d + 1 + (late if d > 20 else 0)
-        q = b''.join(n + struct.pack('>H', 70000 + t & 0xFFFF) for t, n in steps if c.clock >= t)
-        if q: c.steps(q)
-        elif burst and c.clock > 100: c.steps(b'MB\0\0KR\0\0SP\0\0')
-    c.pins.clear(); c.run_task(len(c.tasks) - 3, tick, 40); return c.pins
+    c.note(b'MB'); c.note(b'VD'); todo = sorted(steps + ([(100, n) for n in (b'MB', b'KR', b'SP')] if burst else [])) if burst or steps else []; todo = list(todo)
+    def tick(i): d = c.u.reg_read(R0); c.clock += d + 1 + (late if d > 20 else 0)
+    c.pins.clear()
+    for _ in range(40):
+        k = len(c.tasks) - 3; d = c.ctx[k].reg_read(R0) if k in c.ctx else 0; now = c.clock      # what happens while the task sleeps
+        while todo and todo[0][0] <= now + d: c.clock, name = todo.pop(0); c.note(name)
+        c.clock = now; c.run_task(k, tick, 1)
+    return c.pins
 once = lambda p: len(p) == 1 and p[0][:3] == (0x12, 4, 1) and 182 <= p[0][3] <= 185
 assert once(line()); ok('14 bits: the "photo read" line is raised once, at 182 ms')
 assert line(raw=False) == []; ok('12 bits: the line is not touched')
@@ -107,14 +121,36 @@ assert once(line(steps=[(152, b'DF'), (213, b'CD')])); ok('steps of a real photo
 assert line(steps=[(150, b'DF'), (165, b'CD')]) == [] and line(steps=[(120, b'VD')]) == []; ok('not raised if the camera has already done it or another reading has started')
 assert once(line(burst=True)); ok('continuous shooting: raised although the next photo is already prepared')
 assert line(late=40) == []; ok('not raised if it is too late')
+# the log of the camera ends up shifted in Live View (seen on the camera, 25 December 2026)
+# optional control: OLD14 = RAW14.BIN of version 1.1 (commit 4e5f36b)
+old = {**F, '/sd0/APPS/RAW14/RAW14.BIN': open(os.environ['OLD14'], 'rb').read()} if 'OLD14' in os.environ else None
+if old:
+    p = lambda **k: line(other=Cam(b'14', files=old), **k)
+    assert once(p()) and p(at=2) == [] and p(at=2, live=True) == []; ok('control, version 1.1: with the shifted log it does not raise the line, before or after Live View')
+for at in (0, 2, 0x1FC, 0x1FE, 0x80, 0x82): assert once(line(at=at)) and once(line(at=at, live=True)) and once(line(at=at, live=True, steps=[(152, b'DF'), (213, b'CD')])) and line(at=at, steps=[(150, b'DF'), (165, b'CD')]) == [], at
+ok('the line is raised wherever the log of the camera is, also after Live View')
+def nested(a, b):
+    """step b arrives while the camera is asking for the time of step a"""
+    c = Cam(None); c.shift(0); c.photo(); u = c.u; done = []; st = SYM['on_step'] & ~1
+    def inside(*_):
+        if done: return
+        done.append(1); regs = {x: u.reg_read(x) for x in (*range(UC_ARM_REG_R0, UC_ARM_REG_R0 + 13), SP, LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR)}; c.pend = regs
+        for x, v in ((R0, b[0]), (R1, b[1]), (LR, 0x10F00801), (SP, regs[SP] - 0x100), (UC_ARM_REG_CPSR, regs[UC_ARM_REG_CPSR] | 0x20), (UC_ARM_REG_PC, 0x902012D5)): u.reg_write(x, v)
+    def back(*_):
+        for x, v in c.pend.items():
+            if x != UC_ARM_REG_PC: u.reg_write(x, v)
+        u.reg_write(UC_ARM_REG_PC, c.pend[UC_ARM_REG_PC])
+    c.u.mem_write(0x10F00800, b'\x00\xbf\x00\xbf'); c.fake_clock(); u.hook_add(UC_HOOK_CODE, inside, begin=OTM, end=OTM); u.hook_add(UC_HOOK_CODE, back, begin=0x10F00800, end=0x10F00800)
+    c.note(a); return c.get(SYM['readings']), c.get(SYM['vd']), len(done)
+for a, b in ((b'MB', b'VD'), (b'VD', b'MB')): assert nested(a, b) == (1, 1, 1), (a, b, nested(a, b))
+ok('a step in the middle of another: the start of the reading is not missed')
 
 # log
 c = Cam(None); c.run_task(len(c.tasks) - 3, lambda i: c.put(0x103DF5C4, 1 if i in (3, 4, 5, 9) else 0), 15); c.comment_menu(); assert 'camera errors seen 2' in c.text(); ok('the log counts the errors shown by the camera')
-c = Cam(None); c.u.mem_write(SNS + 0x16, b'\xff\x01')
-def step(i):
-    if i < 140: p = struct.unpack('<H', c.u.mem_read(SNS + 0x1A, 2))[0]; c.u.mem_write(TRACE + p, bytes([0x51, i % 16, i >> 8, i & 255])); c.u.mem_write(SNS + 0x1A, struct.pack('<H', p + 4 & 0x1FF))
-c.run_task(len(c.tasks) - 3, step, 160); c.comment_menu(); b = c.written['/SD0/LOGS/RAW14.BIN']; n = struct.unpack('<I', b[8:12])[0]
-assert b[:8] == b'R14STP02' and n == 140 and len(b) == 32 + 8 * n and [b[32 + 8 * i + 3] for i in range(n)] == list(range(140)); ok('RAW14.BIN: no step is lost when the camera\'s own log wraps around')
+c = Cam(None); c.shift(2); c.fake_clock(); c.u.mem_write(SNS, b'\1'); [c.note(b'VD') for _ in range(50)]; c.u.mem_write(SNS, b'\0')
+for i in range(140): c.clock = i; c.note(bytes([0x51, i % 16]))
+c.comment_menu(); b = c.written['/SD0/LOGS/RAW14.BIN']; n = struct.unpack('<I', b[8:12])[0]; e = [b[32 + 8 * i:40 + 8 * i] for i in range(n)]
+assert b[:8] == b'R14STP03' and n == 140 and len(b) == 32 + 8 * n and [(x[0], x[1], x[2] << 8 | x[3]) for x in e] == [(0x51, i % 16, 70000 + i & 0xFFFF) for i in range(140)] and 'shifted in the log of the camera 190' in c.text(); ok('RAW14.BIN: every step of the photos and none of Live View, also with the shifted log')
 
 # lossless: setting -> group of settings (delivery simulated) -> the photo's settings (real code)
 def group(a):
@@ -265,7 +301,9 @@ e = hold([(100, 'VD')], 500); assert len(e) == 2 and 1500 <= e[1][0] - e[0][0] <
 def permission(new, old):
     c = Cam(b'OFF'); c.put(0x10770000, new); c.put(0x10770004, old); c.pins.clear(); c.call(0x9013C945, 0x10770100, 0x517, 0x10770000, 0x10770004); return [p[:3] for p in c.pins]
 assert permission(0xFFFF4000, 0xFFFF0000) == [(0x14, 2, 0)] and permission(0xFFFF0000, 0xFFFF4000) == [(0x14, 2, 1)] and permission(0xFFFF4004, 0xFFFF0004) == []; ok('the camera code lowers the permission line for that reason and raises it afterwards')
-c = Cam(None); c.photo(); c.u.mem_write(SNS + 0x16, b'\xff\x01')
-def real_step(name): c.steps(name, 2); c.call(SYM['on_step'] | 1); return c.get(SYM['busy']), c.get(SYM['early'])
-assert [real_step(n) for n in (b'VD', b'DF', b'KR', b'D0', b'KR')] == [(1, 0), (1, 0), (1, 1), (0, 1), (0, 1)]; ok('busy from step VD to step D0; photos that start in between are counted')
+for at in (0, 2):
+    c = Cam(None); c.shift(at); c.fake_clock(); c.photo()
+    def real_step(name): c.note(name); return c.get(SYM['busy']), c.get(SYM['early'])
+    assert [real_step(n) for n in (b'VD', b'DF', b'KR', b'D0', b'KR')] == [(1, 0), (1, 0), (1, 1), (0, 1), (0, 1)]
+ok('busy from step VD to step D0; photos that start in between are counted')
 print('%d tests passed' % COUNT[0])

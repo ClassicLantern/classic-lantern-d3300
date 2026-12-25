@@ -97,7 +97,7 @@ CL_APP("RAW14", start, menu);
 #define N_COLOR   774u            /* "M-0407" Color space; the next two are sRGB and Adobe RGB */
 
 static u32 vt[VT_WORDS + 2] __attribute__((aligned(32)));
-static volatile u32 on, asked, vd, vd_pos, photos, ready, ready_ms, late, errors;
+static volatile u32 on, asked, vd, photos, ready, ready_ms, late, errors;
 static u32 receiver, ok_all, sizes1, lossless, can_lossless, want_lossy;
 __attribute__((noinline)) static int set(u32 id, u32 addr, u32 v)
 {
@@ -115,52 +115,42 @@ __attribute__((used)) static int info_set(void *self, u8 *blk)
     if (on && raw() && W32(NEF_BITS) == 1 && blk[0x24] == 0) { blk[0x24] = 1; photos++; }
     return ((int (*)(void *, u8 *))INFO_SET)(self, blk);
 }
-/* Every step of the sensor driver, just after it has been written down. The preparation always sets +0xB to "12 bits";
-   +0xC says what the photo asked for. The depth of this photo is remembered from the steps that program the sensor ("Q" + number):
-   in continuous shooting the camera may prepare the next photo before this one has been read, and changes the flags.
-   Step "VD" = the reading of the sensor starts */
-static volatile u32 is14, busy, readings, early; static volatile u8 flags[128];
-__attribute__((used)) static void on_step(void)
+/* Every step of the sensor driver. The camera notes it down in two parts: first two letters, then asks for the time (that call is the
+   hook) and writes it. In Live View it notes hundreds of steps per second, one gets in the middle of another and the whole log ends
+   up shifted by two bytes until the camera is turned off. So the letters come from the call itself (r3 - 1 = where the first one
+   is, r1 = the second one), never from a position worked out in the log, and the app keeps its own list and its own times.
+   The preparation always sets +0xB to "12 bits"; +0xC says what the photo asked for. The depth of this photo is remembered from the
+   steps that program the sensor ("Q" + number): in continuous shooting the camera may prepare the next photo before this one has been
+   read, and changes the flags. Step "VD" = the reading of the sensor starts, "CD" = finished: the camera has raised the line by
+   then, about 213 ms later. "DF" (all the data has arrived) does not count: from ISO 6400 up it comes at 152 ms, but the camera
+   waits for a fixed time all the same */
+static volatile u32 is14, busy, readings, early, vd_ms, over, shifted;
+#define NLOG 700u
+static struct { char id[8]; u32 n, pad[5]; struct { u8 c0, c1, m1, m0, flags, pos, photos, ready; } e[NLOG]; } L __attribute__((aligned(32)));
+__attribute__((used)) static void on_step(u32 at, u32 c1)
 {
-    u32 a = (W16(SNS + 0x1A) - 2u) & 0x1FC, c0 = W8(TRACE + a), c1 = W8(TRACE + a + 1);
-    flags[a >> 2] = (u8)((W8(SNS) & 1) | (W8(SNS + 0xB) & 1) << 1 | (W8(SNS + 0xC) & 1) << 2 | (is14 & 1) << 3 | (asked & 15) << 4);
+    u32 c0 = W8(TRACE + at), lv = W8(SNS), t = 0, n = L.n;
+    shifted += at >> 1 & 1;                                               /* the right places are multiples of 4 */
+    if (!lv) {
+        t = now_ms();
+        if (n < NLOG) {                                                    /* for LOGS/RAW14.BIN: only photos, not Live View */
+            L.n = n + 1; L.e[n].c0 = (u8)c0; L.e[n].c1 = (u8)c1; L.e[n].m1 = (u8)(t >> 8); L.e[n].m0 = (u8)t; L.e[n].pos = (u8)(at & 3);
+            L.e[n].flags = (u8)((W8(SNS + 0xB) & 1) << 1 | (W8(SNS + 0xC) & 1) << 2 | (is14 & 1) << 3 | (asked & 15) << 4);
+            L.e[n].photos = (u8)photos; L.e[n].ready = (u8)ready;
+        }
+    }
     if (c0 == 'D' && c1 == '0') busy = 0;                                  /* the sensor is off: free again */
     if (c0 == 'K' && c1 == 'R' && busy) early++;                           /* another photo starts too soon */
-    if (!on || W8(SNS)) { is14 = 0; return; }
+    if (!on || lv) { is14 = 0; return; }
     if (W8(SNS + 0xC) == 0 && W8(SNS + 0xB) == 1) W8(SNS + 0xB) = 0;
     if (c0 == 'Q' && c1 < 0x20) is14 = W8(SNS + 0xC) == 0;
-    if (c0 == 'V' && c1 == 'D' && is14) { vd_pos = a; vd = 1; is14 = 0; busy = 1; readings++; }
+    if ((c0 == 'C' || c0 == 'V') && c1 == 'D') over = 1;
+    if (c0 == 'V' && c1 == 'D' && is14) { vd_ms = t; over = 0; vd = 1; is14 = 0; busy = 1; readings++; }
 }
 __attribute__((naked, target("arm"), used)) static void otm_hook(void)
 {
-    __asm__ volatile("ldr r12, 2f\n cmp lr, r12\n bne 1f\n push {r0-r3, r12, lr}\n bl on_step\n pop {r0-r3, r12, lr}\n"
+    __asm__ volatile("ldr r12, 2f\n cmp lr, r12\n bne 1f\n push {r0-r3, r12, lr}\n sub r0, r3, #1\n bl on_step\n pop {r0-r3, r12, lr}\n"
                      "1: push {r3, lr}\n ldr pc, 3f\n2: .word %c0\n3: .word %c1\n" :: "i"(STEP_RET), "i"(OTM + 4));
-}
-/* Copy of the driver's step log, which only holds the last 128: for LOGS/RAW14.BIN */
-#define NLOG 700u
-static struct { char id[8]; u32 n, pos, pad[4]; struct { u8 c0, c1, m1, m0, flags, tick, photos, ready; } e[NLOG]; } L __attribute__((aligned(32)));
-static u32 lpos, ticks;
-static void copy_steps(void)
-{
-    ticks++;
-    while (lpos != (W16(SNS + 0x1A) & 0x1FCu) && L.n < NLOG) {
-        u32 n = L.n; volatile u8 *p = &W8(TRACE + lpos);
-        L.e[n].c0 = p[0]; L.e[n].c1 = p[1]; L.e[n].m1 = p[2]; L.e[n].m0 = p[3]; L.e[n].flags = flags[lpos >> 2];
-        L.e[n].tick = (u8)ticks; L.e[n].photos = (u8)photos; L.e[n].ready = (u8)ready;
-        L.n = n + 1; lpos = (lpos + 4) & 0x1FC;
-    }
-}
-/* Is the camera still to raise the line for the reading that started at position a? It does it when a fixed timer ends (about
-   210 ms), just before the step "CD". The step "DF" (all the data has arrived) does not count: from ISO 6400 up the sensor is
-   faster and it comes at 152 ms, but the camera waits for the timer all the same */
-static int pending(u32 a)
-{
-    u32 end = W16(SNS + 0x1A) & 0x1FCu;
-    for (u32 p = (a + 4) & 0x1FC, k = 0; p != end && k < 127; p = (p + 4) & 0x1FC, k++) {
-        u32 c0 = W8(TRACE + p), c1 = W8(TRACE + p + 1);
-        if ((c0 == 'V' || c0 == 'C') && c1 == 'D') return 0;
-    }
-    return 1;
 }
 /* Raises the "photo read" line in time, only if the camera has not done it yet */
 static void ready_task(int c, void *x)
@@ -169,13 +159,12 @@ static void ready_task(int c, void *x)
     (void)c; (void)x;
     for (;;) {
         tk_dly_tsk(8);
-        copy_steps();
         u32 e = W32(BODY_ERR) == 1; if (e && !err) errors++; err = e;     /* only counts them for the log */
         if (!vd) continue;
-        u32 a = vd_pos, t0 = (u32)W8(TRACE + a + 2) << 8 | W8(TRACE + a + 3), el = (now_ms() - t0) & 0xFFFF;
-        if (el < READY_AT) { tk_dly_tsk(READY_AT - el); el = (now_ms() - t0) & 0xFFFF; }
+        u32 t0 = vd_ms, el = now_ms() - t0;
+        if (el < READY_AT) { tk_dly_tsk(READY_AT - el); el = now_ms() - t0; }
         vd = 0;
-        if (pending(a) && el >= READY_AT - 5 && el <= READY_MAX && !W8(SNS)) { GPIO_SET(0x12, 4, 1); ready++; ready_ms = el; } else late++;
+        if (!over && el >= READY_AT - 5 && el <= READY_MAX && !W8(SNS)) { GPIO_SET(0x12, 4, 1); ready++; ready_ms = el; } else late++;
     }
 }
 
@@ -378,18 +367,18 @@ static void menu_task(int c, void *x)
 }
 static void report(void)
 {
-    t_new(); t_str("Classic Lantern D3300, RAW14 1.1: "); t_str(on ? W32(NEF_BITS) == 1 ? "active, RAW photos have 14 bits" : "active, set to 12 bits: the camera works as always" : "NOT active, the camera works as always"); t_nl();
+    t_new(); t_str("Classic Lantern D3300, RAW14 1.2: "); t_str(on ? W32(NEF_BITS) == 1 ? "active, RAW photos have 14 bits" : "active, set to 12 bits: the camera works as always" : "NOT active, the camera works as always"); t_nl();
     t_str("checks "); t_hex(ok_all); t_str(ok_all == ALL_OK ? " (all as expected)" : " (NOT as expected: nothing was changed)"); t_nl();
     t_str("quality "); t_dec(W32(QUALITY)); t_str(raw() ? " (includes RAW)" : " (no RAW: these photos are not changed)"); t_str(", NEF bits "); t_dec(W32(NEF_BITS)); t_str(", compression "); t_dec(W32(NEF_USED)); t_str(" "); t_dec(W32(NEF_COMP)); t_str(" "); t_dec(W32(NEF_SMALL)); t_str(lossless ? " (lossless)" : " (lossy, as always)"); t_nl();
-    t_str("14-bit photos asked "); t_dec(photos); t_str(", photo-read line raised "); t_dec(ready); t_str(" (last at "); t_dec(ready_ms); t_str(" ms), not raised "); t_dec(late); t_str(", camera errors seen "); t_dec(errors); t_nl();
+    t_str("14-bit photos asked "); t_dec(photos); t_str(", readings seen "); t_dec(readings); t_str(", photo-read line raised "); t_dec(ready); t_str(" (last at "); t_dec(ready_ms); t_str(" ms), not raised "); t_dec(late); t_str(", camera errors seen "); t_dec(errors); t_nl();
     t_str("shooting held "); t_dec(holds); t_str(" times (line "); t_dec(line_held); t_str(", free "); t_dec(line_free); t_str("), expired "); t_dec(expired); t_str(", photos started too soon "); t_dec(early); t_str(", reasons now "); t_hex(W32(NO_SHOOT)); t_nl();
     t_str("menu entry "); t_str(menu_on ? "added" : "NOT added"); if (W32(TEXTS) != (u32)&text_vt[VT_PRE]) t_str(" (no texts)"); if (W32(CREATOR) != (u32)&make_vt[VT_PRE]) t_str(" (no pages)"); t_str(", listed "); t_dec(shown); t_str(" times, bits changed "); t_dec(changes); t_str(" times, saved "); t_dec(saves); t_str(", save errors "); t_dec(save_err); t_nl();
     t_str("page opened "); t_dec(opened); t_str(" times, chosen "); t_dec(chosen); t_str(" times, now "); t_dec(page); t_str(", texts "); t_dec(texts); t_str(", color space "); t_dec(menu_on ? W32(color_at) : 9); t_str(" put back "); t_dec(guarded); t_str(", orders "); t_dec(n_calls); t_str(" by "); t_hex(order_obj); t_str(":");
     for (u32 i = n_calls > 16 ? n_calls - 16 : 0; i < n_calls; i++) { t_str(" "); t_dec(calls[i & 15][0]); t_str("/"); t_dec(calls[i & 15][1]); }
     t_nl();
-    t_str("sensor driver flags "); t_hex(W32(SNS + 0x20)); t_nl();
+    t_str("sensor driver flags "); t_hex(W32(SNS + 0x20)); t_str(", steps "); t_dec(L.n); t_str(", shifted in the log of the camera "); t_dec(shifted); t_nl();
     t_save("RAW14.TXT");
-    memcpy(L.id, "R14STP02", 8); L.pos = lpos;
+    memcpy(L.id, "R14STP03", 8);
     if (L.n) cl_write_file("/sd0/LOGS/RAW14.BIN", 32 + L.n * 8, &L);
 }
 static void menu(const char *dir) { (void)dir; report(); }
@@ -410,7 +399,6 @@ static int start(const char *dir)
     int off = n >= 3 && (b[0] | 32) == 'o' && (b[1] | 32) == 'f' && (b[2] | 32) == 'f';
     ok_all = check();
     if (!off && ok_all == ALL_OK) {
-        lpos = W16(SNS + 0x1A) & 0x1FC;
         ct[1] = 0x80000041; ct[2] = (u32)ready_task; ct[3] = 20; ct[4] = 0x800; ct[10] = 0x31574152; ct[11] = 0x34; ct[12] = 1;
         int id = tk_cre_tsk(ct);
         if (id <= 0 || tk_sta_tsk(id, 0) != 0) return 0;

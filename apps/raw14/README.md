@@ -64,13 +64,15 @@ get the old one.
 
 On one D3300 with firmware 1.02:
 
+- **Version 1.2:** 9 photos without errors: from Live View, then through the viewfinder, and a burst of 5. The published file
+  differs from the one tested only in the version text. The exact fault it corrects did not come up in that test: it is
+  reproduced in the emulator, where 1.1 fails and 1.2 does not.
 - **Version 1.1, the menu:** changed the bits three times without errors. The photo taken with each option had the right
-  format (12 bits lossy, 14 bits lossless), both at ISO 1600. The texts are right in Spanish and English. The published file
-  differs from the one tested only in the version text.
+  format (12 bits lossy, 14 bits lossless), both at ISO 1600. The texts are right in Spanish and English.
 - **Version 1.0, lossless:** 6 photos, including ISO 6400 and above, and a video in between, without errors.
 - **Before 1.0, lossless:** 11 photos in two bursts without errors; the 5 files examined were complete.
 - **First builds, lossy compression:** RAW+JPEG, Live View, flash, 1/4000 s and 2 s.
-- **Not tested:** the menu in other languages, RAW+JPEG and Live View with lossless, long bursts until the memory is full, long exposure noise reduction, and
+- **Not tested:** the menu in other languages, RAW+JPEG with lossless, long bursts until the memory is full, long exposure noise reduction, and
   any other D3300.
 
 **Avoid ISO 25600 (Hi 1).** Noise compresses badly: one photo used about 43 of the 48 MB the camera reserves. If a photo did not
@@ -81,7 +83,10 @@ everything the app changes is in RAM.
 
 ## If you see "Press shutter release button again"
 
-It should not happen. Without turning the camera off, open MENU → SETUP MENU → Image comment and open an issue with
+**Version 1.1 and earlier** could show it on every photo once Live View had been used. The photos were complete, but the
+protection between photos in quick succession stopped working too. Version 1.2 corrects it: replace `APPS/RAW14/RAW14.BIN`.
+
+With 1.2 it should not happen. Without turning the camera off, open MENU → SETUP MENU → Image comment and open an issue with
 `LOGS/RAW14.TXT` and `LOGS/RAW14.BIN` (times of each step of the sensor; no images). Say which ISO and shutter speed you used.
 
 ## Build
