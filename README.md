@@ -18,10 +18,11 @@ memory card, starting with focus peaking for manual lenses. Each camera has its 
 |---|---|---|
 | Nikon D600 | C 1.04 | [classic-lantern-d600](https://github.com/ClassicLantern/classic-lantern-d600) |
 | Nikon D3300 | 1.02 | this repository |
+| Nikon D700 | A 1.04 / B 1.03 | [classic-lantern-d700](https://github.com/ClassicLantern/classic-lantern-d700) |
 
-They share the card layout, the idea of apps in folders and the focus peaking algorithm. **Their files are
-not interchangeable:** each camera has a different processor and firmware. Never flash or load the files
-of one camera on another.
+They share the idea of apps on the card and the focus peaking algorithm. **Their files are not
+interchangeable:** each camera has a different processor or firmware. Never flash or load the files of one
+camera on another.
 
 ## How it works
 
