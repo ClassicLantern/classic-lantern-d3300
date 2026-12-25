@@ -83,7 +83,7 @@ files written by the camera are in [docs/camera-tests](camera-tests).
 - **Launcher:** starts focus peaking from the card.
 - **Focus peaking:** the marks show in Live View and follow the focused area. They are not
   recorded in the video. This was checked with the test builds that led to this version.
-- **RAW14 (experimental):** 14-bit photos, single and in short bursts, at low and high ISO, and the choice of 12 or 14 bits in the
+- **RAW14 (experimental):** 14-bit photos through the viewfinder and in Live View, single and in short bursts, at low and high ISO, and the choice of 12 or 14 bits in the
   menu. Its own page says exactly
   [what was tested and what was not](../apps/raw14/README.md#tested-and-not-tested).
 - **Not checked yet on the camera:** the long press right after power-on without entering Live View
