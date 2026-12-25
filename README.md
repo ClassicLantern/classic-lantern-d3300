@@ -1,5 +1,60 @@
 # Classic Lantern D3300
 
+**To install it on your camera, [download this zip](https://github.com/ClassicLantern/classic-lantern-d3300/releases/latest/download/classic-lantern-d3300.zip) and follow the steps below.** You do not need to know how to
+program or how to use GitHub. You need a Nikon D3300, a memory card and a computer.
+
+> **Before you start:** this changes the software of your camera. It has been tested on **one** camera. If something goes wrong,
+> the camera could stop starting up, and then only a service repair would help. Read the [risks](#risks-read-this-first). You do it at your own risk.
+
+## How to install it, step by step
+
+The zip has everything except the firmware (the software of the camera), which belongs to Nikon and cannot be shared here. You download it from
+Nikon, for free, and a small program changes it on your computer. The same steps are in the zip, in `START-HERE.txt`.
+
+### A. Prepare the firmware (on the computer, only once)
+
+1. Unzip the file you downloaded.
+2. Check the firmware of your D3300: MENU, SETUP MENU (the wrench), Firmware version. It has to say C 1.02. If it is older, install the official update first.
+3. Download the official firmware from Nikon: <https://downloadcenter.nikonimglib.com/en/download/fw/249.html> On Windows, run the file you downloaded; on a Mac, open it. You get a folder called D3300Update with `D3300_0102.bin` inside. Do not rename it.
+4. Copy `D3300_0102.bin` into the `patcher` folder of this zip.
+5. Install Python 3 from <https://www.python.org/downloads/> if you do not have it.
+6. Open a command window in the `patcher` folder. Windows: open the folder, click the address bar at the top, type cmd and press Enter. Mac: right-click the folder and choose New Terminal at Folder.
+7. Type this and press Enter.
+
+   ```
+   Windows:       py cl_patch.py D3300_0102.bin
+   Mac or Linux:  python3 cl_patch.py D3300_0102.bin
+   ```
+
+   It has to say OK. It makes a new file, `patched/D3300_0102.bin`, inside the `patcher` folder. If it says ERROR, stop: your file is not the right one.
+
+### B. Put it in the camera (only once)
+
+1. Charge the battery fully.
+2. Copy `patched/D3300_0102.bin` to the card, outside any folder. Do not rename it. Take the one in `patched`, not the one from Nikon: they have the same name.
+3. In the camera: MENU, then SETUP MENU (the wrench), then Firmware version. Accept the update.
+4. Do not touch the camera until it says that it has finished.
+5. Turn the camera off and delete `D3300_0102.bin` from the card.
+6. Turn it on and check that all the buttons work as always. The version number does not change.
+
+### C. Prepare the card
+
+1. Open the `card` folder of this zip.
+2. Copy everything inside it to the card, outside any folder: D3300MOD, APPS and LOGS. Copy what is inside, not the `card` folder itself.
+3. If you format the card, these files are deleted: copy them again.
+
+### D. Use it
+
+1. Turn the camera on.
+2. In Live View or in the information screen, hold **only** the **i** button for about 3 seconds. The quick settings may open: close them.
+3. Press **Lv** to open Live View. The edges that are in focus are marked in color: turn the focus ring until the marks are on what you want sharp.
+
+The apps stay on until you turn the camera off. Next time, hold the button again.
+
+Something is not clear or does not work? [Open an issue](https://github.com/ClassicLantern/classic-lantern-d3300/issues) and tell us.
+
+## What Classic Lantern is
+
 A firmware modification for the **Nikon D3300 (firmware 1.02)** that lets the camera run apps
 from the memory card, in the spirit of Magic Lantern. You flash it once; after that, new apps and
 new versions of apps are just files you copy to the card. No more flashing.
@@ -8,6 +63,19 @@ new versions of apps are just files you copy to the card. No more flashing.
 > [Magic Lantern](https://www.magiclantern.fm/) (Canon), WonderLantern (Nikon Z) and the
 > [NikonHacker](https://nikonhacker.com/) community, but it is not affiliated with any of them,
 > and it is not affiliated with, endorsed or supported by Nikon.
+
+## How it works, in simple words
+
+- **What it is:** a small change to the camera that lets it run extra programs, called *apps*, from the memory card. The main one is
+  **focus peaking**: in Live View it marks what is in focus, which makes manual lenses much easier to use.
+- **How it works:** when you hold the button, the camera reads the card and starts the apps. If you do not, it works as always. Focus peaking
+  does not touch your photos: the marks are only on the screen.
+- **Settings:** `APPS/PEAKING/PEAKING.TXT` holds a number and a color, for example `0 RED` or `2 GREEN`: `0` for fewest marks, up to `3` for most. You can change it on a computer with any text editor.
+- **More apps:** on the computer, copy its folder into `APPS` and write its name in `APPS/APPS.TXT`. To turn it off, put a `#` in front of its name. You do not have to change the camera again.
+- **14-bit photos:** there is also an experimental app for 14-bit RAW photos. It is on the card but turned off: read [its page](apps/raw14/README.md) before using it.
+- **How apps are made:** only if you want to make your own. An app is a small program written in C. You write it on a computer, turn it into a file
+  the camera understands, copy it to the card and hold the button to try it. Start from the [hello](apps/hello/hello.c) example, which only
+  writes a text file, and follow [docs/APPS.md](docs/APPS.md).
 
 ## The Classic Lantern family
 
@@ -20,11 +88,11 @@ memory card, starting with focus peaking for manual lenses. Each camera has its 
 | Nikon D3300 | 1.02 | this repository |
 | Nikon D700 | A 1.04 / B 1.03 | [classic-lantern-d700](https://github.com/ClassicLantern/classic-lantern-d700) |
 
-They share the idea of apps on the card and the focus peaking algorithm. **Their files are not
+They share the card layout, the idea of apps in folders and the focus peaking algorithm. **Their files are not
 interchangeable:** each camera has a different processor or firmware. Never flash or load the files of one
 camera on another.
 
-## How it works
+## How it works, in more detail
 
 - The camera powers on and behaves exactly like stock. Nothing is loaded and the card is not read.
 - In Live View or in the information screen, hold **only** the **i** button for about 3 seconds:
@@ -82,16 +150,20 @@ but:
 
 Use a fully charged battery and keep a copy of the official `D3300_0102.bin`.
 
-## What you need
+## Installing it, in more detail
+
+The same steps as [above](#how-to-install-it-step-by-step), with the technical details.
+
+### What you need
 
 - A Nikon D3300 with firmware **1.02**: MENU → SETUP MENU (wrench) → Firmware version.
 - The official firmware file `D3300_0102.bin`, version 1.02, from Nikon's download center. Do not
   rename or edit it.
 - Python 3 on your computer (no extra packages).
-- From this repository (green **Code** button → **Download ZIP**, or the Releases page): the
-  `patcher` folder and the `card` folder.
+- The [zip of the latest release](https://github.com/ClassicLantern/classic-lantern-d3300/releases/latest/download/classic-lantern-d3300.zip), which has the `patcher` and
+  `card` folders.
 
-## 1. Patch the firmware (on your computer)
+### 1. Patch the firmware (on your computer)
 
 ```
 python3 cl_patch.py D3300_0102.bin d3300_102_loader_v1.json
@@ -104,7 +176,7 @@ changes and checks that the result is exactly the tested build. It writes
 Expected SHA-256 of the result:
 `76a937439133b0d118b59e4a33464fe51f16b0b74d49cd4a5d7c5d93cda268dc`
 
-## 2. Flash it (on the camera, once)
+### 2. Flash it (on the camera, once)
 
 1. Charge the battery fully.
 2. Copy `patched/D3300_0102.bin` to the **root** of the card as `D3300_0102.bin`.
@@ -115,7 +187,7 @@ Expected SHA-256 of the result:
 
 The firmware version still reads 1.02.
 
-## 3. Install the apps (on the card)
+### 3. Install the apps (on the card)
 
 Copy the contents of the `card` folder of this repository to the **root** of the card:
 
@@ -134,7 +206,7 @@ LOGS/                      the apps write their logs here
 - `LOGS/LAUNCHER.TXT` shows what was loaded. Checksums are in `card/SHA256SUMS.txt`.
 - Formatting the card deletes these files: copy them again afterwards.
 
-## 4. Run it
+### 4. Run it
 
 1. Turn the camera on normally.
 2. In Live View or in the information screen, hold **only** the **i** button for about 3 seconds.

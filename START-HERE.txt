@@ -1,0 +1,80 @@
+CLASSIC LANTERN D3300 1.1 - START HERE
+============================================================
+
+For the Nikon D3300 with firmware C 1.02 ONLY. Do not use it on any other camera.
+
+This changes the software of your camera. It has been tested on one camera. If
+something goes wrong, the camera could stop starting up, and then only a
+service repair would help. You do it at your own risk. Nikon does not support
+this.
+
+This zip has everything except the firmware of Nikon, which we cannot share.
+You download it from Nikon, for free, and a small program changes it on your
+computer.
+
+
+1. PREPARE THE FIRMWARE (on the computer, once)
+-----------------------------------------------
+  1. Check the firmware of your D3300: MENU, SETUP MENU (the wrench),
+     Firmware version. It has to say C 1.02. If it is older, install the
+     official update first.
+  2. Download the official firmware from Nikon:
+     https://downloadcenter.nikonimglib.com/en/download/fw/249.html  On
+     Windows, run the file you downloaded; on a Mac, open it. You get a
+     folder called D3300Update with D3300_0102.bin inside. Do not rename it.
+  3. Copy D3300_0102.bin into the "patcher" folder of this zip.
+  4. Install Python 3 from https://www.python.org/downloads/ if you do not
+     have it.
+  5. Open a command window in the "patcher" folder. Windows: open the folder,
+     click the address bar at the top, type cmd and press Enter. Mac: right-
+     click the folder and choose New Terminal at Folder.
+  6. Type this and press Enter.
+
+       Windows:       py cl_patch.py D3300_0102.bin
+       Mac or Linux:  python3 cl_patch.py D3300_0102.bin
+
+     It has to say OK. It makes a new file, patched/D3300_0102.bin, inside
+     the "patcher" folder. If it says ERROR, stop: your file is not the right
+     one.
+
+2. FLASH THE CAMERA (once)
+--------------------------
+  1. Charge the battery fully.
+  2. Copy patched/D3300_0102.bin to the card, outside any folder. Do not
+     rename it. Take the one in "patched", not the one from Nikon: they have
+     the same name.
+  3. In the camera: MENU, then SETUP MENU (the wrench), then Firmware
+     version. Accept the update.
+  4. Do not touch the camera until it says that it has finished.
+  5. Turn the camera off and delete D3300_0102.bin from the card.
+  6. Turn it on and check that all the buttons work as always. The version
+     number does not change.
+
+3. PREPARE THE CARD
+-------------------
+  1. Open the "card" folder of this zip.
+  2. Copy everything inside it to the card, outside any folder: D3300MOD,
+     APPS and LOGS. Copy what is inside, not the "card" folder itself.
+  3. If you format the card, these files are deleted: copy them again.
+
+4. USE IT (every time)
+----------------------
+  1. Turn the camera on.
+  2. In Live View or in the information screen, hold only the i button for
+     about 3 seconds. The quick settings may open: close them.
+  3. Press Lv to open Live View. The edges that are in focus are marked in
+     color: turn the focus ring until the marks are on what you want sharp.
+
+The apps stay on until you turn the camera off. Next time, hold the button
+again.
+
+APPS/PEAKING/PEAKING.TXT holds a number and a color, for example 0 RED or 2
+GREEN: 0 for fewest marks, up to 3 for most.
+
+
+GOING BACK
+----------
+Flash the original D3300_0102.bin from Nikon, following part 2.
+
+More information, all the risks and the source code:
+https://github.com/ClassicLantern/classic-lantern-d3300
